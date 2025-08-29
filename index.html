@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8" />
+<title>Click RPG</title>
+<style>
+  body {
+    font-family: 'Arial', sans-serif;
+    color: #fff;
+    margin: 0; padding: 20px;
+    display: flex; flex-direction: column; align-items: center;
+    background-image: url('IMG/fundo.jpg'); /* Coloque sua imagem aqui */
+    background-size: cover;
+    background-position: center;
+    transition: background 1s;
+  }
+  h1 { margin-bottom: 10px; }
+  #score {
+    font-size: 2em; margin-bottom: 20px;
+    padding: 10px 20px; background: rgba(255,255,255,0.2);
+    border-radius: 10px; box-shadow: 0 0 10px #fff;
+  }
+  #clickButton {
+    padding: 30px 60px; font-size: 2em; border-radius: 15px;
+    border: none; cursor: pointer;
+    background: linear-gradient(45deg, #f7971e, #ffd200);
+    box-shadow: 0 0 20px #ffd200, inset 0 0 10px #f7971e;
+    transition: all 0.3s ease;
+  }
+  #clickButton:hover {
+    transform: scale(1.05);
+    box-shadow: 0 0 30px #fff, inset 0 0 15px #f7971e;
+  }
+  #mundoInfo { margin-top:30px; width:90%; max-width:1000px; }
+  #mundoInfo h2 { margin-bottom: 10px; }
+  #mundoInfo button {
+    margin-top:10px; padding:8px 12px; border:none; border-radius:8px;
+    background:#4CAF50; color:#fff; cursor:pointer; transition:all 0.2s;
+  }
+  #mundoInfo button:hover { background:#45a049; transform:scale(1.05); }
+
+  /* Itens disponíveis para compra (drag) */
+  #itensDisponiveis {
+    margin-top:30px; width:90%; display:flex; flex-wrap:wrap; gap:10px; justify-content:center;
+  }
+  .itemDrag {
+    background:rgba(255,255,255,0.2); padding:8px; border-radius:8px; cursor:grab; width:150px; text-align:center; user-select:none; font-size:0.9em;
+    transition: background 0.2s;
+  }
+  .itemDrag:hover { background:rgba(255,255,255,0.3); }
+
+  /* Zona de ativação (drop zone) */
+  #botaoActivar {
+    margin-top:30px; padding:20px; border:3px dashed #fff; border-radius:10px; width:200px; text-align:center; font-size:1.2em; cursor:pointer; background:rgba(255,255,255,0.1);
+  }
+  #botaoActivar.dragover { background: rgba(255,255,255,0.3); }
+  #efeitoAtivo { margin-top:20px; font-style:italic; }
+</style>
+</head>
+<body>
+
+<h1>Click RPG</h1>
+<div id="score">Pontos: 0</div>
+<button id="clickButton">Clique aqui!</button>
+
+<div id="mundoInfo">
+  <h2>Mundo Atual: <span id="nomeMundo"></span></h2>
+  <p>Nível: <span id="nivelMundo"></span></p>
+  <button id="avancarMundo">Próximo Mundo</button>
+</div>
+
+<h2>Itens disponíveis para compra</h2>
+<div id="itensDisponiveis"></div>
+
+<h2>Arraste o item aqui para ativar efeito</h2>
+<div id="botaoActivar">Solte aqui</div>
+<div id="efeitoAtivo"></div>
+
+<script>
+
+/* CONFIGURAÇÕES E DADOS */
+const mundos = [
+  { nome: 'Início', cor: '#0f2027', nivelRequisito: 1,
+    itens: [
+      { nome: 'Aumento de clique', desc: '+1 ponto por clique', preco: 14, efeito: ()=>{pontosPorClique+=1;}, tipo:'incremento' },
+      { nome: 'Multiplicador x2', desc: 'Dobra seus pontos', preco: 68, efeito: ()=>{multiplicador*=2;}, tipo:'multiplicador' },
+      { nome: 'Auto Clique', desc: 'Clique automático por 30s', preco: 270, efeito: ()=>{ativarAutoClique(30000);}, tipo:'auto' },
+      { nome: 'Vender Item', desc: 'Vende um item do inventário', preco: 135, efeito: ()=>{venderItem();}, tipo:'venda' },
+      { nome: 'Duplo click 30s', desc: 'Clique duas vezes mais rápido por 30s', preco: 270, efeito: ()=>{ativarDuploClique(30000);}, tipo:'temporario' }
+    ]
+  },
+  { nome: 'Floresta', cor: '#008000', nivelRequisito: 100,
+    itens: [
+      { nome: 'Poção velocidade', desc: 'Clique duas vezes mais rápido por 30s', preco: 270, efeito: ()=>{ativarDuploClique(30000);}, tipo:'temporario' },
+      { nome: 'Multiplicador x5', desc: 'Multiplica por 5', preco: 675, efeito: ()=>{multiplicador*=5;}, tipo:'multiplicador' },
+      { nome: 'Auto Clique x5', desc: 'Auto por 30s', preco: 540, efeito: ()=>{ativarAutoClique(30000);}, tipo:'auto' },
+      { nome: 'Vender Item', desc: 'Vende um item', preco: 135, efeito: ()=>{venderItem();}, tipo:'venda' },
+      { nome: 'Duplo click 60s', desc: '2x por 60s', preco: 540, efeito: ()=>{ativarDuploClique(60000);}, tipo:'temporario' }
+    ]
+  },
+  { nome: 'Montanha', cor: '#0f2027', nivelRequisito: 1000,
+    itens: [
+      { nome: 'Multiplicador x10', desc: 'x10 pontos', preco: 675, efeito: ()=>{multiplicador*=10;}, tipo:'multiplicador' },
+      { nome: 'Auto Clique x10', desc: 'Auto por 30s', preco: 810, efeito: ()=>{ativarAutoClique(30000);}, tipo:'auto' },
+      { nome: 'Vender Item', desc: 'Vende um item', preco: 135, efeito: ()=>{venderItem();}, tipo:'venda' },
+      { nome: 'Duplo click 120s', desc: '2x por 120s', preco: 1080, efeito: ()=>{ativarDuploClique(120000);}, tipo:'temporario' }
+    ]
+  },
+  { nome: 'Cidade', cor: '#0000FF', nivelRequisito: 1000,
+    itens: [
+      { nome: 'Multiplicador x15', desc: 'x15 pontos', preco: 2025, efeito: ()=>{multiplicador*=15;}, tipo:'multiplicador' },
+      { nome: 'Auto Clique x15', desc: 'Auto por 30s', preco: 6750, efeito: ()=>{ativarAutoClique(30000);}, tipo:'auto' },
+      { nome: 'Vender Item', desc: 'Vende um item', preco: 135, efeito: ()=>{venderItem();}, tipo:'venda' },
+      { nome: 'Duplo click 120s', desc: '2x por 120s', preco: 1080, efeito: ()=>{ativarDuploClique(120000);}, tipo:'temporario' }
+    ]
+  },
+  // Novos mundos ajustados
+  { nome: 'Deserto', cor: '#EDC9AF', nivelRequisito: 1500,
+    itens: [
+      { nome: 'Aumento de clique', desc: '+2 pontos por clique', preco: 405, efeito: ()=>{pontosPorClique+=2;}, tipo:'incremento' },
+      { nome: 'Multiplicador x3', desc: 'Triplica seus pontos', preco: 810, efeito: ()=>{multiplicador*=3;}, tipo:'multiplicador' },
+      { nome: 'Auto Clique x3', desc: 'Auto por 30s', preco: 945, efeito: ()=>{ativarAutoClique(30000);}, tipo:'auto' },
+      { nome: 'Vender Item', desc: 'Vende um item', preco: 203, efeito: ()=>{venderItem();}, tipo:'venda' },
+      { nome: 'Duplo click 45s', desc: '2x por 45s', preco: 473, efeito: ()=>{ativarDuploClique(45000);}, tipo:'temporario' }
+    ]
+  },
+  { nome: 'Caverna', cor: '#A0522D', nivelRequisito: 1600,
+    itens: [
+      { nome: 'Aumento de clique', desc: '+3 pontos por clique', preco: 540, efeito: ()=>{pontosPorClique+=3;}, tipo:'incremento' },
+      { nome: 'Multiplicador x4', desc: 'Quadrupla seus pontos', preco: 1080, efeito: ()=>{multiplicador*=4;}, tipo:'multiplicador' },
+      { nome: 'Auto Clique x4', desc: 'Auto por 30s', preco: 1215, efeito: ()=>{ativarAutoClique(30000);}, tipo:'auto' },
+      { nome: 'Vender Item', desc: 'Vende um item', preco: 270, efeito: ()=>{venderItem();}, tipo:'venda' },
+      { nome: 'Duplo click 60s', desc: '2x por 60s', preco: 675, efeito: ()=>{ativarDuploClique(60000);}, tipo:'temporario' }
+    ]
+  },
+    { nome: 'Ilha', cor: '#20B2AA', nivelRequisito: 1700,
+    itens: [
+      { nome: 'Aumento de clique', desc: '+4 pontos por clique', preco: 675, efeito: ()=>{pontosPorClique+=4;}, tipo:'incremento' },
+      { nome: 'Multiplicador x6', desc: 'Multiplica por 6', preco: 1350, efeito: ()=>{multiplicador*=6;}, tipo:'multiplicador' },
+      { nome: 'Auto Clique x6', desc: 'Auto por 30s', preco: 1485, efeito: ()=>{ativarAutoClique(30000);}, tipo:'auto' },
+      { nome: 'Vender Item', desc: 'Vende um item', preco: 338, efeito: ()=>{venderItem();}, tipo:'venda' },
+      { nome: 'Duplo click 75s', desc: '2x por 75s', preco: 810, efeito: ()=>{ativarDuploClique(75000);}, tipo:'temporario' }
+    ]
+  },
+  { nome: 'Vulcão', cor: '#B22222', nivelRequisito: 1800,
+    itens: [
+      { nome: 'Aumento de clique', desc: '+5 pontos por clique', preco: 810, efeito: ()=>{pontosPorClique+=5;}, tipo:'incremento' },
+      { nome: 'Multiplicador x7', desc: 'Multiplica por 7', preco: 1620, efeito: ()=>{multiplicador*=7;}, tipo:'multiplicador' },
+      { nome: 'Auto Clique x7', desc: 'Auto por 30s', preco: 1755, efeito: ()=>{ativarAutoClique(30000);}, tipo:'auto' },
+      { nome: 'Vender Item', desc: 'Vende um item', preco: 405, efeito: ()=>{venderItem();}, tipo:'venda' },
+      { nome: 'Duplo click 90s', desc: '2x por 90s', preco: 945, efeito: ()=>{ativarDuploClique(90000);}, tipo:'temporario' }
+    ]
+  },
+  { nome: 'Névoa', cor: '#708090', nivelRequisito: 1900,
+    itens: [
+      { nome: 'Aumento de clique', desc: '+6 pontos por clique', preco: 945, efeito: ()=>{pontosPorClique+=6;}, tipo:'incremento' },
+      { nome: 'Multiplicador x8', desc: 'Multiplica por 8', preco: 1890, efeito: ()=>{multiplicador*=8;}, tipo:'multiplicador' },
+      { nome: 'Auto Clique x8', desc: 'Auto por 30s', preco: 2025, efeito: ()=>{ativarAutoClique(30000);}, tipo:'auto' },
+      { nome: 'Vender Item', desc: 'Vende um item', preco: 473, efeito: ()=>{venderItem();}, tipo:'venda' },
+      { nome: 'Duplo click 100s', desc: '2x por 100s', preco: 1080, efeito: ()=>{ativarDuploClique(100000);}, tipo:'temporario' }
+    ]
+  },
+  { nome: 'Ártico', cor: '#97FFFF', nivelRequisito: 2000,
+    itens: [
+      { nome: 'Aumento de clique', desc: '+7 pontos por clique', preco: 945, efeito: ()=>{pontosPorClique+=7;}, tipo:'incremento' },
+      { nome: 'Multiplicador x9', desc: 'Multiplica por 9', preco: 1890, efeito: ()=>{multiplicador*=9;}, tipo:'multiplicador' },
+      { nome: 'Auto Clique x9', desc: 'Auto por 30s', preco: 2025, efeito: ()=>{ativarAutoClique(30000);}, tipo:'auto' },
+      { nome: 'Vender Item', desc: 'Vende um item', preco: 473, efeito: ()=>{venderItem();}, tipo:'venda' },
+      { nome: 'Duplo click 105s', desc: '2x por 105s', preco: 1215, efeito: ()=>{ativarDuploClique(105000);}, tipo:'temporario' }
+    ]
+  }
+];
+
+
+let pontos = 0;
+let pontosPorClique = 1;
+let multiplicador = 1;
+let nomeMundoIndex = 0;
+let itemAtivo = null; // para garantir apenas um item ativo por vez
+
+const scoreDiv = document.getElementById('score');
+const clickBtn = document.getElementById('clickButton');
+const nomeMundoSpan = document.getElementById('nomeMundo');
+const nivelMundoSpan = document.getElementById('nivelMundo');
+const avancarBtn = document.getElementById('avancarMundo');
+const itensDisponiveisDiv = document.getElementById('itensDisponiveis');
+const efeitoDiv = document.getElementById('efeitoAtivo');
+const dropZone = document.getElementById('botaoActivar');
+
+let autoInterval = null;
+let duploTimeout = null;
+
+// Funções principais
+function atualizarScore() {
+  scoreDiv.textContent = 'Pontos: ' + pontos;
+}
+function atualizarMundo() {
+  const mundo = mundos[nomeMundoIndex];
+  document.body.style.background = `linear-gradient(135deg, ${mundo.cor}, ${mundo.cor})`;
+  document.getElementById('nomeMundo').textContent = mundo.nome;
+  document.getElementById('nivelMundo').textContent = pontos >= mundo.nivelRequisito ? mundo.nivelRequisito : 'Bloqueado';
+}
+function avancarMundo() {
+  if (nomeMundoIndex < mundos.length -1) {
+    const proximo = mundos[nomeMundoIndex +1];
+    if (pontos >= proximo.nivelRequisito) {
+      nomeMundoIndex++;
+      atualizarMundo();
+      gerarItensDisponiveis();
+    } else {
+      alert('Ainda não desbloqueado!');
+    }
+  } else {
+    alert('Último mundo!');
+  }
+}
+document.getElementById('avancarMundo').onclick = avancarMundo;
+
+function gerarItensDisponiveis() {
+  itensDisponiveisDiv.innerHTML = '';
+  const mundo = mundos[nomeMundoIndex];
+  mundo.itens.forEach((item, idx) => {
+    const div = document.createElement('div');
+    div.className = 'itemDrag';
+    div.draggable = true;
+    div.dataset.idx = idx;
+    div.dataset.nome = item.nome;
+    div.innerHTML = `<strong>${item.nome}</strong><br>Preço: ${item.preco}`;
+    div.ondragstart = (e) => {
+      e.dataTransfer.setData('application/json', JSON.stringify({ idx: idx, nome: item.nome, preco: item.preco }));
+    };
+    itensDisponiveisDiv.appendChild(div);
+  });
+}
+
+// Para efeitos
+function pararEfeitos() {
+  if (autoInterval) { clearInterval(autoInterval); autoInterval = null; }
+  if (duploTimeout) { clearTimeout(duploTimeout); duploTimeout = null; }
+  efeitoDiv.textContent = '';
+  // Restaura clique normal
+  clickBtn.onclick = () => {
+    if (itemAtivo && itemAtivo.tipo === 'auto') return; // auto já ativo
+    pontos += pontosPorClique * multiplicador;
+    atualizarScore();
+  };
+}
+// Salvar progresso
+function salvarProgresso() {
+  const estado = {
+    pontos,
+    pontosPorClique,
+    multiplicador,
+    nomeMundoIndex,
+    itemAtivo,
+    efeitoText: efeitoDiv.textContent,
+    efeitoTipo: efeitoDiv.dataset.tipo || '',
+    efeitoNome: efeitoDiv.dataset.nome || ''
+  };
+  localStorage.setItem('progresso', JSON.stringify(estado));
+}
+
+// Carregar progresso
+function carregarProgresso() {
+  const data = localStorage.getItem('progresso');
+  if (data) {
+    const estado = JSON.parse(data);
+    pontos = estado.pontos;
+    pontosPorClique = estado.pontosPorClique;
+    multiplicador = estado.multiplicador;
+    nomeMundoIndex = estado.nomeMundoIndex;
+    itemAtivo = estado.itemAtivo || null;
+    atualizarScore();
+    atualizarMundo();
+    gerarItensDisponiveis();
+    if (estado.efeitoText) {
+      efeitoDiv.textContent = estado.efeitoText;
+      if (estado.efeitoTipo === 'auto') {
+        // Reativar auto se necessário
+        const efeitoNome = estado.efeitoNome;
+        if (efeitoNome.includes('Auto Clique')) {
+          const duracao = parseInt(estado.efeitoTexto.match(/\d+/)) || 30000;
+          ativarAutoClique(duracao);
+        }
+      }
+    }
+  }
+}
+
+// Eventos
+clickBtn.onclick = () => {
+  if (itemAtivo && itemAtivo.tipo === 'auto') return; // auto já ativo
+  pontos += pontosPorClique * multiplicador;
+  atualizarScore();
+  salvarProgresso();
+};
+
+// Drag & Drop
+dropZone.ondragover = (e) => {
+  e.preventDefault();
+  e.currentTarget.classList.add('dragover');
+};
+dropZone.ondragleave = (e) => {
+  e.currentTarget.classList.remove('dragover');
+};
+dropZone.ondrop = (e) => {
+  e.preventDefault();
+  e.currentTarget.classList.remove('dragover');
+  const data = e.dataTransfer.getData('application/json');
+  const info = JSON.parse(data);
+  comprarItem(info);
+};
+
+// Comprar item
+function comprarItem(info) {
+  const mundo = mundos[nomeMundoIndex];
+  const item = mundo.itens[info.idx];
+  if (pontos >= item.preco) {
+    pontos -= item.preco;
+    atualizarScore();
+    aplicarEfeito(item);
+    salvarProgresso();
+  } else {
+    alert('Pontos insuficientes!');
+  }
+}
+
+// Ativar efeitos
+function aplicarEfeito(item) {
+  pararEfeitos();
+  itemAtivo = item;
+  efeitoDiv.textContent = `Efeito ativo: ${item.nome}`;
+  efeitoDiv.dataset.tipo = item.tipo;
+  efeitoDiv.dataset.nome = item.nome;
+  switch(item.tipo) {
+    case 'incremento':
+    case 'multiplicador':
+    case 'auto':
+      item.efeito();
+      break;
+    case 'temporario':
+      item.efeito();
+      break;
+    case 'venda':
+      item.efeito();
+      break;
+  }
+}
+
+// Efeitos
+function ativarAutoClique(duracao) {
+  if (autoInterval) clearInterval(autoInterval);
+  autoInterval = setInterval(() => {
+    pontos += pontosPorClique * multiplicador;
+    atualizarScore();
+    salvarProgresso();
+  }, 100);
+  setTimeout(() => {
+    if (autoInterval) { clearInterval(autoInterval); autoInterval = null; }
+    efeitoDiv.textContent = '';
+    itemAtivo = null;
+    salvarProgresso();
+  }, duracao);
+}
+
+function ativarDuploClique(duracao) {
+  // Se já tiver efeito duplo ativo, limpar
+  if (duploTimeout) clearTimeout(duploTimeout);
+  // Substituir clique
+  clickBtn.onclick = () => {
+    pontos += pontosPorClique * 2 * multiplicador;
+    atualizarScore();
+    salvarProgresso();
+  };
+  duploTimeout = setTimeout(() => {
+    // Restaurar clique normal
+    clickBtn.onclick = () => {
+      pontos += pontosPorClique * multiplicador;
+      atualizarScore();
+      salvarProgresso();
+    };
+    efeitoDiv.textContent = '';
+    itemAtivo = null;
+    salvarProgresso();
+  }, duracao);
+}
+
+// Inicializar
+atualizarMundo();
+gerarItensDisponiveis();
+carregarProgresso();
+</script>
+</body>
+</html>
